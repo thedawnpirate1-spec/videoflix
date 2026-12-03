@@ -1,0 +1,50 @@
+"""Token and background mail helpers for account workflows."""
+from urllib.parse import urlencode
+
+import django_rq
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.core.mail import EmailMultiAlternatives
+from django.db import transaction
+from django.template.loader import render_to_string
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+
+
+class ActivationTokenGenerator(PasswordResetTokenGenerator):
+    """Invalidate an activation token as soon as the account becomes active."""
+
+    def _make_hash_value(self, user, timestamp):
+        """Include activation status in the token signature."""
+        return f'{user.pk}{user.password}{user.is_active}{timestamp}'
+
+
+activation_token = ActivationTokenGenerator()
+
+
+def get_token_user(uid):
+    """Resolve an encoded user id, returning None for malformed ids."""
+    try:
+        return get_user_model().objects.get(pk=force_str(urlsafe_base64_decode(uid)))
+    except (ValueError, TypeError, OverflowError, UnicodeDecodeError, get_user_model().DoesNotExist):
+        return None
+
+
+def queue_account_mail(user, kind):
+    """Enqueue email after the surrounding database transaction commits."""
+    transaction.on_commit(lambda: django_rq.enqueue(send_account_mail, user.pk, kind))
+
+
+def send_account_mail(user_id, kind):
+    """Send the activation or password reset email from the worker."""
+    user = get_user_model().objects.get(pk=user_id)
+    generator = activation_token if kind == 'activate' else PasswordResetTokenGenerator()
+    query = urlencode({'uid': urlsafe_base64_encode(force_bytes(user.pk)), 'token': generator.make_token(user)})
+    page = 'activate.html' if kind == 'activate' else 'confirm_password.html'
+    link = f'{settings.FRONTEND_URL}/pages/auth/{page}?{query}'
+    subject = 'Activate your account' if kind == 'activate' else 'Reset your password'
+    html = render_to_string('accounts/email.html', {'link': link, 'subject': subject})
+    message = EmailMultiAlternatives(subject, f'{subject}: {link}', settings.DEFAULT_FROM_EMAIL, [user.email])
+    message.attach_alternative(html, 'text/html')
+    message.send()
