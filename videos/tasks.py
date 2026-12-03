@@ -1,4 +1,5 @@
 """Background processing for uploaded videos."""
+
 import subprocess
 from pathlib import Path
 
@@ -9,7 +10,9 @@ from .models import Video
 
 def run_ffmpeg(arguments):
     """Run FFmpeg and raise an error if processing fails."""
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *arguments], check=True)
+    subprocess.run(
+        ['ffmpeg', '-y', '-loglevel', 'error', *arguments], check=True
+    )
 
 
 def create_thumbnail(video, directory):
@@ -25,9 +28,11 @@ def create_hls(video, directory, resolution):
     output = directory / resolution
     output.mkdir(parents=True, exist_ok=True)
     height = resolution[:-1]
-    run_ffmpeg(['-i', video.source.path, '-vf', f'scale=-2:{height}', '-c:v', 'libx264',
-                '-c:a', 'aac', '-hls_time', '6', '-hls_playlist_type', 'vod',
-                '-hls_segment_filename', str(output / '%03d.ts'), str(output / 'index.m3u8')])
+    arguments = ['-i', video.source.path, '-vf', f'scale=-2:{height}']
+    arguments += ['-c:v', 'libx264', '-c:a', 'aac', '-hls_time', '6']
+    arguments += ['-hls_playlist_type', 'vod', '-hls_segment_filename']
+    arguments += [str(output / '%03d.ts'), str(output / 'index.m3u8')]
+    run_ffmpeg(arguments)
 
 
 def process_video(video_id):
@@ -46,12 +51,9 @@ def process_video(video_id):
         video.save(update_fields=['status', 'thumbnail'])
 
 
-
 def create_video_files(video, directory):
     """Create the thumbnail and all supported stream qualities."""
     directory.mkdir(parents=True, exist_ok=True)
     create_thumbnail(video, directory)
     for resolution in ('480p', '720p', '1080p'):
         create_hls(video, directory, resolution)
-
-
