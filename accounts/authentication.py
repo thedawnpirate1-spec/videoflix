@@ -1,4 +1,5 @@
 """JWT authentication using the access cookie."""
+
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 

@@ -1,10 +1,37 @@
 <!doctype html>
-<html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="margin:0;background:#f4f4f4;font-family:Arial,sans-serif">
-  <main style="max-width:560px;margin:30px auto;padding:24px;background:white">
-    <h1 style="color:#2e3edf">Videoflix</h1>
-    <h2>{{ subject }}</h2><p>Please use the button below to continue.</p>
-    <p><a href="{{ link }}" style="display:inline-block;background:#2e3edf;color:white;padding:14px 24px;text-decoration:none;border-radius:8px">{{ subject }}</a></p>
-    <p>If you did not request this, you can ignore this email.</p>
-  </main>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#ffffff;color:#525252;font-family:Arial,sans-serif;">
+  <table role="presentation" style="width:100%;border-collapse:collapse;">
+    <tr><td align="center" style="padding:28px 16px;">
+      <table role="presentation" style="width:100%;max-width:600px;border-collapse:collapse;">
+        {% if kind == 'activate' %}
+        <tr><td align="center" style="padding:12px 0 32px;color:#4332e9;font-size:30px;font-weight:bold;">&#9654; VIDEOFLIX</td></tr>
+        <tr><td style="font-size:16px;line-height:1.6;">
+          <p>Hello,</p>
+          <p>Thank you for registering with Videoflix. To complete your registration and verify your email address, please use the button below.</p>
+        </td></tr>
+        {% else %}
+        <tr><td style="font-size:16px;line-height:1.6;">
+          <p>Hello,</p>
+          <p>We received a request to reset your password. If this was you, use the button below to choose a new password.</p>
+        </td></tr>
+        {% endif %}
+        <tr><td style="padding:18px 0;">
+          <a href="{{ link }}" style="display:inline-block;padding:14px 26px;border-radius:28px;background:#303fe0;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">{{ subject }}</a>
+        </td></tr>
+        <tr><td style="font-size:16px;line-height:1.6;">
+          {% if kind == 'reset' %}<p>For security reasons, this link is valid for 24 hours.</p>{% endif %}
+          <p>If you did not request this, please ignore this email.</p>
+          <p>Best regards,<br>Your Videoflix team</p>
+        </td></tr>
+        {% if kind == 'reset' %}<tr><td style="padding:16px 0;color:#4332e9;font-size:30px;font-weight:bold;">&#9654; VIDEOFLIX</td></tr>{% endif %}
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
