@@ -48,3 +48,13 @@ def send_account_mail(user_id, kind):
     message = EmailMultiAlternatives(subject, f'{subject}: {link}', settings.DEFAULT_FROM_EMAIL, [user.email])
     message.attach_alternative(html, 'text/html')
     message.send()
+
+
+def valid_access_token(raw_token):
+    """Issue an access token only for an existing active user."""
+    from rest_framework_simplejwt.exceptions import TokenError
+    from rest_framework_simplejwt.tokens import RefreshToken
+    refresh = RefreshToken(raw_token)
+    if not get_user_model().objects.filter(pk=refresh['user_id'], is_active=True).exists():
+        raise TokenError('User is inactive or missing.')
+    return refresh.access_token

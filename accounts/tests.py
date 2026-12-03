@@ -91,3 +91,16 @@ class PasswordResetTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password(data['new_password']))
         self.assertFalse(user.check_password('StrongPass123!'))
+
+
+class RefreshDisabledUserTests(TestCase):
+    """Prevent disabled users from renewing their access."""
+
+    def test_inactive_user_cannot_refresh(self):
+        """Reject a previously issued refresh cookie after deactivation."""
+        user = get_user_model().objects.create_user('user@example.com', 'StrongPass123!')
+        client = APIClient()
+        client.post('/api/login/', {'email': user.email, 'password': 'StrongPass123!'}, format='json')
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+        self.assertEqual(client.post('/api/token/refresh/', {}, format='json').status_code, 401)

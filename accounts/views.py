@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import RegistrationSerializer
-from .utils import activation_token, get_token_user, queue_account_mail
+from .utils import activation_token, get_token_user, queue_account_mail, valid_access_token
 
 
 class RegistrationView(APIView):
@@ -72,7 +72,7 @@ class RefreshView(APIView):
         if not raw_token:
             return Response({'detail': 'Refresh token missing.'}, status=400)
         try:
-            access = RefreshToken(raw_token).access_token
+            access = valid_access_token(raw_token)
         except TokenError:
             return Response({'detail': 'Invalid refresh token.'}, status=401)
         response = Response({'detail': 'Token refreshed'})
