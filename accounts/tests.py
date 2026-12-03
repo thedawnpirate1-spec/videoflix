@@ -65,3 +65,29 @@ class LoginTests(TestCase):
         """Block state-changing requests from unrelated browser origins."""
         response = self.client.post('/api/login/', {}, format='json', HTTP_ORIGIN='https://evil.example')
         self.assertEqual(response.status_code, 403)
+
+
+class PasswordResetTests(TestCase):
+    """Verify password reset privacy and token reuse protection."""
+
+    @patch('accounts.views.queue_account_mail')
+    def test_known_and_unknown_email_get_same_response(self, queue):
+        """Do not disclose whether an email belongs to an account."""
+        get_user_model().objects.create_user('user@example.com', 'StrongPass123!')
+        known = self.client.post('/api/password_reset/', {'email': 'user@example.com'}, content_type='application/json')
+        unknown = self.client.post('/api/password_reset/', {'email': 'missing@example.com'}, content_type='application/json')
+        self.assertEqual((known.status_code, known.json()), (unknown.status_code, unknown.json()))
+        queue.assert_called_once()
+
+    def test_password_change_invalidates_reset_link(self):
+        """Accept a reset token once and reject its reuse."""
+        from django.contrib.auth.tokens import default_token_generator
+        user = get_user_model().objects.create_user('user@example.com', 'StrongPass123!')
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        path = f'/api/password_confirm/{uid}/{default_token_generator.make_token(user)}/'
+        data = {'new_password': 'NewStrongPass123!', 'confirm_password': 'NewStrongPass123!'}
+        self.assertEqual(self.client.post(path, data, content_type='application/json').status_code, 200)
+        self.assertEqual(self.client.post(path, data, content_type='application/json').status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(data['new_password']))
+        self.assertFalse(user.check_password('StrongPass123!'))

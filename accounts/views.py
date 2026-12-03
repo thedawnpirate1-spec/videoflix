@@ -100,3 +100,38 @@ class LogoutView(APIView):
         response = Response({'detail': 'Logout successful! All tokens will be deleted. Refresh token is now invalid.'})
         clear_token_cookies(response)
         return response
+
+
+class PasswordResetView(APIView):
+    """Queue a password reset email without revealing account existence."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """Respond identically for known and unknown email addresses."""
+        from rest_framework import serializers
+        field = serializers.EmailField()
+        email = field.run_validation(request.data.get('email')).lower()
+        user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
+        if user:
+            queue_account_mail(user, 'reset')
+        return Response({'detail': 'An email has been sent to reset your password.'})
+
+
+class PasswordConfirmView(APIView):
+    """Set a new password using a single-use reset token."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request, uid, token):
+        """Validate the reset token and save the new password."""
+        from django.contrib.auth.tokens import default_token_generator
+        from .serializers import PasswordResetSerializer
+        user = get_token_user(uid)
+        if not user or not default_token_generator.check_token(user, token):
+            return Response({'detail': 'Invalid or expired reset link.'}, status=400)
+        serializer = PasswordResetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        return Response({'detail': 'Your Password has been successfully reset.'})
