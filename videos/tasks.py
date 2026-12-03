@@ -3,7 +3,6 @@ import subprocess
 from pathlib import Path
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.files import File
 from .models import Video
 
@@ -35,17 +34,24 @@ def process_video(video_id):
     """Generate the thumbnail and all required qualities in the worker."""
     video = Video.objects.get(pk=video_id)
     directory = Path(settings.MEDIA_ROOT) / 'hls' / str(video.pk)
-    directory.mkdir(parents=True, exist_ok=True)
     video.status = 'processing'
     video.save(update_fields=['status'])
     try:
-        create_thumbnail(video, directory)
-        for resolution in ('480p', '720p', '1080p'):
-            create_hls(video, directory, resolution)
+        create_video_files(video, directory)
         video.status = 'ready'
     except (OSError, subprocess.CalledProcessError):
         video.status = 'failed'
         raise
     finally:
         video.save(update_fields=['status', 'thumbnail'])
-        cache.delete('video_catalog')
+
+
+
+def create_video_files(video, directory):
+    """Create the thumbnail and all supported stream qualities."""
+    directory.mkdir(parents=True, exist_ok=True)
+    create_thumbnail(video, directory)
+    for resolution in ('480p', '720p', '1080p'):
+        create_hls(video, directory, resolution)
+
+

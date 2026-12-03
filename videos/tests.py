@@ -40,3 +40,37 @@ class VideoApiTests(TestCase):
                 response.close()
             self.assertEqual(self.client.get(f'/api/video/{self.video.pk}/bad/000.ts').status_code, 404)
 
+
+
+class VideoProcessingTests(TestCase):
+    """Exercise FFmpeg processing with a tiny generated video."""
+
+    def make_source_video(self, root):
+        """Generate and store a short synthetic source video."""
+        import subprocess
+        from django.core.files import File
+        source = Path(root) / 'source.mp4'
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i',
+                        'color=c=black:s=64x64:r=1:d=1', '-c:v', 'libx264', str(source)], check=True)
+        with source.open('rb') as data:
+            return Video.objects.create(title='Test', description='Test', category='Test', source=File(data, name='test.mp4'))
+
+    def test_ffmpeg_generates_all_playlists(self):
+        """Generate and validate the thumbnail and all three HLS variants."""
+        import shutil
+        from .tasks import process_video
+        if not shutil.which('ffmpeg'):
+            self.skipTest('ffmpeg is not installed')
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            video = self.make_source_video(root)
+            process_video(video.pk)
+            video.refresh_from_db()
+            self.assertEqual(video.status, 'ready')
+            self.assertTrue(Path(video.thumbnail.path).exists())
+            self.assert_playlists_exist(root, video.pk)
+
+    def assert_playlists_exist(self, root, pk):
+        """Check each generated playlist."""
+        for resolution in ('480p', '720p', '1080p'):
+            playlist = Path(root) / 'hls' / str(pk) / resolution / 'index.m3u8'
+            self.assertIn('#EXTM3U', playlist.read_text())

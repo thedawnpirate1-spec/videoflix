@@ -5,6 +5,8 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import RegistrationSerializer
 from .utils import activation_token, get_token_user, queue_account_mail
 
@@ -65,8 +67,6 @@ class RefreshView(APIView):
 
     def post(self, request):
         """Reject missing, expired or blacklisted refresh tokens."""
-        from rest_framework_simplejwt.exceptions import TokenError
-        from rest_framework_simplejwt.tokens import RefreshToken
         from .cookies import set_token_cookie
         raw_token = request.COOKIES.get('refresh_token')
         if not raw_token:
@@ -87,8 +87,6 @@ class LogoutView(APIView):
 
     def post(self, request):
         """Blacklist the refresh token and remove the browser cookies."""
-        from rest_framework_simplejwt.exceptions import TokenError
-        from rest_framework_simplejwt.tokens import RefreshToken
         from .cookies import clear_token_cookies
         raw_token = request.COOKIES.get('refresh_token')
         if not raw_token:
@@ -135,3 +133,4 @@ class PasswordConfirmView(APIView):
         user.set_password(serializer.validated_data['new_password'])
         user.save(update_fields=['password'])
         return Response({'detail': 'Your Password has been successfully reset.'})
+

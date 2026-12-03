@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 from django.conf import settings
+from django.core.cache import cache
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
@@ -17,8 +18,13 @@ class VideoListView(APIView):
 
     def get(self, request):
         """Return an unpaginated newest-first catalog."""
-        videos = Video.objects.filter(status='ready').order_by('-created_at', '-id')
-        return Response(VideoSerializer(videos, many=True, context={'request': request}).data)
+        ids = cache.get('video_catalog_ids')
+        if ids is None:
+            ids = list(Video.objects.filter(status='ready').order_by('-created_at', '-id').values_list('id', flat=True))
+            cache.set('video_catalog_ids', ids, timeout=300)
+        videos = Video.objects.in_bulk(ids)
+        ordered = [videos[pk] for pk in ids if pk in videos and videos[pk].status == 'ready']
+        return Response(VideoSerializer(ordered, many=True, context={'request': request}).data)
 
 
 class StreamView(APIView):
@@ -50,3 +56,4 @@ class ThumbnailView(APIView):
         if not video.thumbnail or not Path(video.thumbnail.path).is_file():
             raise Http404
         return FileResponse(video.thumbnail.open('rb'), content_type='image/jpeg')
+
