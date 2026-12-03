@@ -16,6 +16,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware', 'corsheaders.middleware.CorsMiddleware',
+    'accounts.middleware.ApiOriginMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware', 'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware', 'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware', 'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -61,7 +62,8 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'videoflix@example.com')
 REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379/0')
 RQ_QUEUES = {'default': {'URL': REDIS_URL, 'DEFAULT_TIMEOUT': 900}}
 CACHES = {'default': {'BACKEND': 'django_redis.cache.RedisCache', 'LOCATION': REDIS_URL}}
-REST_FRAMEWORK = {'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.authentication.CookieJWTAuthentication']}
+REST_FRAMEWORK = {'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.authentication.CookieJWTAuthentication'], 'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser']}
 SIMPLE_JWT = {'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30)}
 COOKIE_SECURE = os.getenv('COOKIE_SECURE', '0') == '1'
 COOKIE_SAMESITE = os.getenv('COOKIE_SAMESITE', 'Lax')
+

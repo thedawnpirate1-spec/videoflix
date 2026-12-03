@@ -38,3 +38,65 @@ class ActivationView(APIView):
         user.is_active = True
         user.save(update_fields=['is_active'])
         return Response({'message': 'Account successfully activated.'})
+
+
+class LoginView(APIView):
+    """Authenticate a user and issue HttpOnly JWT cookies."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """Check credentials without disclosing which field was incorrect."""
+        from django.contrib.auth import authenticate
+        from .cookies import set_login_cookies
+        user = authenticate(request, email=str(request.data.get('email', '')).lower(),
+                            password=request.data.get('password', ''))
+        if not user:
+            return Response({'detail': 'Invalid credentials.'}, status=401)
+        response = Response({'detail': 'Login successful', 'user': {'id': user.pk, 'username': user.email}})
+        set_login_cookies(response, user)
+        return response
+
+
+class RefreshView(APIView):
+    """Refresh an access cookie using a valid refresh cookie."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """Reject missing, expired or blacklisted refresh tokens."""
+        from rest_framework_simplejwt.exceptions import TokenError
+        from rest_framework_simplejwt.tokens import RefreshToken
+        from .cookies import set_token_cookie
+        raw_token = request.COOKIES.get('refresh_token')
+        if not raw_token:
+            return Response({'detail': 'Refresh token missing.'}, status=400)
+        try:
+            access = RefreshToken(raw_token).access_token
+        except TokenError:
+            return Response({'detail': 'Invalid refresh token.'}, status=401)
+        response = Response({'detail': 'Token refreshed'})
+        set_token_cookie(response, 'access_token', access)
+        return response
+
+
+class LogoutView(APIView):
+    """Invalidate the refresh token and remove both cookies."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """Blacklist the refresh token and remove the browser cookies."""
+        from rest_framework_simplejwt.exceptions import TokenError
+        from rest_framework_simplejwt.tokens import RefreshToken
+        from .cookies import clear_token_cookies
+        raw_token = request.COOKIES.get('refresh_token')
+        if not raw_token:
+            return Response({'detail': 'Refresh token missing.'}, status=400)
+        try:
+            RefreshToken(raw_token).blacklist()
+        except TokenError:
+            return Response({'detail': 'Invalid refresh token.'}, status=401)
+        response = Response({'detail': 'Logout successful! All tokens will be deleted. Refresh token is now invalid.'})
+        clear_token_cookies(response)
+        return response

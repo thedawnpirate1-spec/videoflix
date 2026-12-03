@@ -40,3 +40,28 @@ class RegistrationTests(TestCase):
         path = f'/api/activate/{uid}/{activation_token.make_token(user)}/'
         self.assertEqual(self.client.get(path).status_code, 200)
         self.assertEqual(self.client.get(path).status_code, 400)
+
+
+class LoginTests(TestCase):
+    """Verify cookies, refresh blacklisting and origin protection."""
+
+    def setUp(self):
+        """Create an active account."""
+        get_user_model().objects.create_user('user@example.com', 'StrongPass123!')
+        self.client = APIClient()
+
+    def test_login_refresh_and_logout(self):
+        """Issue cookies and reject a refresh token after logout."""
+        response = self.client.post('/api/login/', {'email': 'user@example.com', 'password': 'StrongPass123!'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.cookies['access_token']['httponly'])
+        self.assertEqual(self.client.post('/api/token/refresh/', {}, format='json').status_code, 200)
+        refresh = self.client.cookies['refresh_token'].value
+        self.assertEqual(self.client.post('/api/logout/', {}, format='json').status_code, 200)
+        self.client.cookies['refresh_token'] = refresh
+        self.assertEqual(self.client.post('/api/token/refresh/', {}, format='json').status_code, 401)
+
+    def test_untrusted_origin_is_rejected(self):
+        """Block state-changing requests from unrelated browser origins."""
+        response = self.client.post('/api/login/', {}, format='json', HTTP_ORIGIN='https://evil.example')
+        self.assertEqual(response.status_code, 403)
