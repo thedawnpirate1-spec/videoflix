@@ -1,26 +1,67 @@
 # Videoflix Backend
 
-Django-REST-Backend für das bereitgestellte Videoflix-Frontend. Das Frontend gehört nicht in dieses Repository.
+Django-REST-Backend für das bereitgestellte Videoflix-Frontend. Das Frontend wird separat gestartet und gehört nicht in dieses Repository. Videos werden im Django-Admin hochgeladen und im Hintergrund für HLS verarbeitet.
 
-## Lokaler Docker-Start
+## Voraussetzungen
 
-Voraussetzungen: Docker mit Compose und ein separat gestartetes Kurs-Frontend. Diese Containerkonfiguration wurde erstellt, weil zu Projektbeginn keine Kurs-Dockerdateien vorlagen. Falls Kursdateien bereitgestellt werden, diese unverändert verwenden und die Integration erneut prüfen.
+- Docker und Docker Compose
+- Ein separater Checkout des [Kurs-Frontends](https://github.com/Developer-Akademie-Backendkurs/project.Videoflix)
+- Für reale E-Mails ein SMTP-Zugang; ohne ihn erscheinen E-Mails im Log des Workers
 
-1. `.env.example` nach `.env` kopieren. `SECRET_KEY`, Datenbankpasswort und `FRONTEND_URL` setzen. Die Frontend-Adresse muss genau dem Browser-Origin entsprechen, zum Beispiel `http://127.0.0.1:5500`.
-2. Mit `docker compose up --build` starten. Web, PostgreSQL, Redis und der RQ-Worker starten; die Migrationen laufen beim Webstart.
-3. Mit `docker compose exec web python manage.py createsuperuser` einen Admin anlegen. Unter `http://127.0.0.1:8000/admin/` ein Video mit Titel, Beschreibung und Kategorie hochladen. Der Worker erstellt Thumbnail und HLS-Dateien. Der Admin zeigt den Verarbeitungszustand und bietet erneute Verarbeitung.
-4. Frontend separat starten und mindestens ein vollständig verarbeitetes Video zum Testen bereitstellen. Das vorgegebene Frontend behandelt eine leere Liste nicht als leeren Zustand.
+Zu Projektbeginn lagen keine Kurs-Dockerdateien vor. Falls solche Dateien bereitgestellt werden, dürfen sie nicht verändert werden; das Startsetup muss dann gegen diese Dateien geprüft werden.
 
-Die Beispielkonfiguration gibt E-Mails in den Worker-Logs aus (`docker compose logs -f worker`). Für echte Zustellung `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` und SMTP-Werte in `.env` setzen. Die Links führen zum Frontend und enthalten `uid` und `token`.
+## Start
 
-## Tests
+1. `.env.example` als `.env` kopieren. `SECRET_KEY` und das Datenbankpasswort durch eigene Werte ersetzen. `FRONTEND_URL` muss dem Browser-Origin des Frontends entsprechen, beispielsweise `http://127.0.0.1:5500`.
+2. Container bauen und starten:
 
-Lokal: virtuelle Python-Umgebung erstellen, `pip install -r requirements.txt` und `python manage.py test --settings=config.test_settings` ausführen. Die Tests verwenden SQLite und einen lokalen Cache; sie ersetzen keine Prüfung mit PostgreSQL, Redis und Docker. Für den FFmpeg-Test muss `ffmpeg` installiert sein.
+   ```bash
+   docker compose up --build -d
+   ```
 
-## Sicherheit und API
+3. Administrator anlegen:
+
+   ```bash
+   docker compose exec web python manage.py createsuperuser
+   ```
+
+4. Im Admin unter `http://127.0.0.1:8000/admin/` ein Video mit Titel, Beschreibung und Kategorie hochladen. Der Worker erstellt das Thumbnail und HLS-Dateien in 480p, 720p und 1080p. Erst nach erfolgreicher Verarbeitung erscheint das Video im Katalog. Fehlgeschlagene Videos können über die Admin-Aktion erneut verarbeitet werden.
+5. Das Frontend separat über einen HTTP-Server starten. Seine API-Adresse muss auf `http://127.0.0.1:8000/api/` zeigen. Die bereitgestellte Videoliste benötigt mindestens ein verarbeitetes Video für eine fehlerfreie Darstellung.
+
+Web, PostgreSQL, Redis und RQ-Worker laufen in getrennten Containern. Die Datenbank und Mediendateien liegen auf Docker-Volumes. Beim Webstart werden Migrationen ausgeführt.
+
+## E-Mail
+
+Standardmäßig schreibt der Worker E-Mails in sein Log:
+
+```bash
+docker compose logs -f worker
+```
+
+Für echte Zustellung in `.env` `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` oder `EMAIL_USE_SSL` und `DEFAULT_FROM_EMAIL` entsprechend dem eigenen Anbieter setzen. Die Datei `.env` enthält Geheimnisse und wird nicht eingecheckt. Für SMTP-SSL statt STARTTLS ist die Konfiguration entsprechend zu ergänzen.
+
+Aktivierungs- und Reset-Links führen zum Frontend und enthalten `uid` und `token`. Beide Tokenarten sind 24 Stunden gültig und nach erfolgreicher Verwendung ungültig.
+
+## Tests und Qualitätsprüfungen
+
+Für lokale Prüfungen Python-Umgebung erstellen und `pip install -r requirements-dev.txt` ausführen:
+
+```bash
+python manage.py test --settings=config.test_settings
+python check_functions.py
+ruff check accounts videos config manage.py check_functions.py
+```
+
+Die Testkonfiguration verwendet SQLite und einen lokalen Cache. Ein zusätzlicher Durchlauf wurde lokal mit PostgreSQL ausgeführt. Der Browser-Durchlauf verwendete das Kurs-Frontend und PostgreSQL; für diesen Test wurden Mailjobs direkt ausgeführt und ein lokaler Cache verwendet. FFmpeg wird für den entsprechenden Verarbeitungstest benötigt. Mit einem lokalen SMTP-Testserver wurde der Versand einer Multipart-Mail geprüft.
+
+Die Funktionsprüfung zählt physische Zeilen ab der `def`-Zeile bis zum Funktionsende einschließlich Docstrings und Leerzeilen. Generierte Migrationen sind ausgenommen.
+
+## Sicherheit und API-Vertrag
 
 Login setzt HttpOnly-Cookies. Für HTTPS `COOKIE_SECURE=1` setzen; bei verschiedenen Sites müssen Cookie- und Browser-Einstellungen entsprechend angepasst werden. Zulässige Browser-Origin ist `FRONTEND_URL`. API-POSTs akzeptieren JSON und prüfen einen vorhandenen Origin. Der Refresh-Token wird beim Logout gesperrt; ein bereits kopierter Access-Token bleibt bis zum Ablauf gültig.
 
 Die API-Beispiele geben Aktivierungs- und Access-Tokens im JSON an. Dieses Backend gibt sie nicht im Response-Body aus, damit der Aktivierungslink nicht die E-Mail-Prüfung umgeht und der Access-Token nicht für JavaScript zugänglich wird. Die mitgelieferten Frontend-Abläufe benötigen diese Body-Felder nicht.
 
-Nicht verifiziert: Docker-Start, echte SMTP-Zustellung und der Browser-Durchlauf mit dem Originalfrontend. Das Django-Entwicklungsserver-Kommando im Compose-Setup ist für lokale Kursentwicklung gedacht, nicht als öffentliches Deployment.
+## Noch prüfen
+
+Der vollständige Docker-Start mit echtem Redis und RQ-Worker konnte auf dem Entwicklungsrechner noch nicht ausgeführt werden. Eine isoliert heruntergeladene Redis-Ausführung wurde durch die Windows-Anwendungssteuerung blockiert. Ein RQ-Job wurde mit RQ und einem Redis-Testdouble geprüft. Die echte Zustellung über einen persönlichen SMTP-Anbieter wurde nicht getestet. Der Compose-Webdienst nutzt den Django-Entwicklungsserver und ist für die lokale Kursabgabe gedacht, nicht für ein öffentliches Deployment.
