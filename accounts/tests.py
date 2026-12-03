@@ -104,3 +104,18 @@ class RefreshDisabledUserTests(TestCase):
         user.is_active = False
         user.save(update_fields=['is_active'])
         self.assertEqual(client.post('/api/token/refresh/', {}, format='json').status_code, 401)
+
+
+class AccountEmailTests(TestCase):
+    """Verify generated activation and reset email links."""
+
+    def test_account_emails_point_to_frontend_pages(self):
+        """Include encoded user and token parameters in both emails."""
+        from django.core import mail
+        from .utils import send_account_mail
+        user = get_user_model().objects.create_user('user@example.com', 'StrongPass123!')
+        for kind in ('activate', 'reset'):
+            send_account_mail(user.pk, kind)
+        self.assertIn('/pages/auth/activate.html?uid=', mail.outbox[0].body)
+        self.assertIn('/pages/auth/confirm_password.html?uid=', mail.outbox[1].body)
+        self.assertTrue(all('token=' in message.body for message in mail.outbox))

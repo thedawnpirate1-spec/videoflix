@@ -74,3 +74,20 @@ class VideoProcessingTests(TestCase):
         for resolution in ('480p', '720p', '1080p'):
             playlist = Path(root) / 'hls' / str(pk) / resolution / 'index.m3u8'
             self.assertIn('#EXTM3U', playlist.read_text())
+
+
+class CatalogCacheTests(TestCase):
+    """Verify cached catalog changes after video updates."""
+
+    def test_video_changes_invalidate_catalog(self):
+        """Refresh the catalog after a ready video changes or is deleted."""
+        user = get_user_model().objects.create_user('cache@example.com', 'StrongPass123!')
+        client = APIClient()
+        client.force_authenticate(user)
+        video = Video.objects.create(title='Old', description='Test', category='Drama', status='ready')
+        self.assertEqual(client.get('/api/video/').data[0]['title'], 'Old')
+        video.title = 'New'
+        video.save()
+        self.assertEqual(client.get('/api/video/').data[0]['title'], 'New')
+        video.delete()
+        self.assertEqual(client.get('/api/video/').data, [])
