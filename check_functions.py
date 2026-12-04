@@ -20,7 +20,7 @@ def main():
     """Report violations in application code and tests."""
     files = [
         path
-        for app in ('accounts', 'videos', 'config')
+        for app in ('accounts', 'videos', 'config', '.github/scripts')
         for path in Path(app).glob('*.py')
     ]
     files += [Path('manage.py'), Path('check_functions.py')]
