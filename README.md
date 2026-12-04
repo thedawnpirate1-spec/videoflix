@@ -64,6 +64,6 @@ Die API-Beispiele geben Aktivierungs- und Access-Tokens im JSON an. Dieses Backe
 
 ## Docker-Integration
 
-GitHub Actions startet den kompletten Stack aus PostgreSQL, Redis, Webdienst und RQ-Worker. Der Integrationstest prueft Registrierung, Aktivierungs- und Reset-Mail, Login, Refresh, Logout, Video-Upload ueber den Admin sowie HLS-Dateien aller drei Aufloesungen. Der Compose-Webdienst nutzt den Django-Entwicklungsserver und ist fuer die lokale Kursabgabe gedacht, nicht fuer ein oeffentliches Deployment.
+GitHub Actions startet den kompletten Stack aus PostgreSQL, Redis, Webdienst und RQ-Worker. Der Integrationstest prüft Registrierung, Aktivierungs- und Reset-Mail, Login, Refresh, Logout, Video-Upload über den Admin sowie HLS-Dateien aller drei Auflösungen. Der Compose-Webdienst nutzt den Django-Entwicklungsserver und ist für die lokale Kursabgabe gedacht, nicht für ein öffentliches Deployment.
 
-Ein Test mit einem persoenlichen SMTP-Anbieter erfordert dessen Zugangsdaten. Die Zustellung an einen lokalen SMTP-Testserver wurde geprueft.
+Ein Test mit einem persönlichen SMTP-Anbieter erfordert dessen Zugangsdaten. Die Zustellung an einen lokalen SMTP-Testserver wurde geprüft.
