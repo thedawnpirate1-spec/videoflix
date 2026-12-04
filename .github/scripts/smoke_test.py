@@ -45,7 +45,7 @@ def wait_for(condition, description, timeout=180):
             result = condition()
             if result:
                 return result
-        except (urllib.error.URLError, subprocess.CalledProcessError):
+        except (OSError, subprocess.CalledProcessError):
             pass
         time.sleep(2)
     raise RuntimeError(f'Timed out waiting for {description}')
