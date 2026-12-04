@@ -62,6 +62,8 @@ Login setzt HttpOnly-Cookies. Für HTTPS `COOKIE_SECURE=1` setzen; bei verschied
 
 Die API-Beispiele geben Aktivierungs- und Access-Tokens im JSON an. Dieses Backend gibt sie nicht im Response-Body aus, damit der Aktivierungslink nicht die E-Mail-Prüfung umgeht und der Access-Token nicht für JavaScript zugänglich wird. Die mitgelieferten Frontend-Abläufe benötigen diese Body-Felder nicht.
 
-## Noch prüfen
+## Docker-Integration
 
-Der vollständige Docker-Start mit echtem Redis und RQ-Worker konnte auf dem Entwicklungsrechner noch nicht ausgeführt werden. Eine isoliert heruntergeladene Redis-Ausführung wurde durch die Windows-Anwendungssteuerung blockiert. Ein RQ-Job wurde mit RQ und einem Redis-Testdouble geprüft. Die echte Zustellung über einen persönlichen SMTP-Anbieter wurde nicht getestet. Der Compose-Webdienst nutzt den Django-Entwicklungsserver und ist für die lokale Kursabgabe gedacht, nicht für ein öffentliches Deployment.
+GitHub Actions startet den kompletten Stack aus PostgreSQL, Redis, Webdienst und RQ-Worker. Der Integrationstest prueft Registrierung, Aktivierungs- und Reset-Mail, Login, Refresh, Logout, Video-Upload ueber den Admin sowie HLS-Dateien aller drei Aufloesungen. Der Compose-Webdienst nutzt den Django-Entwicklungsserver und ist fuer die lokale Kursabgabe gedacht, nicht fuer ein oeffentliches Deployment.
+
+Ein Test mit einem persoenlichen SMTP-Anbieter erfordert dessen Zugangsdaten. Die Zustellung an einen lokalen SMTP-Testserver wurde geprueft.
