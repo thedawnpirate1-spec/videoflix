@@ -30,6 +30,127 @@ Zu Projektbeginn lagen keine Kurs-Dockerdateien vor. Falls solche Dateien bereit
 
 Web, PostgreSQL, Redis und RQ-Worker laufen in getrennten Containern. Die Datenbank und Mediendateien liegen auf Docker-Volumes. Beim Webstart werden Migrationen ausgeführt.
 
+## Linux-Deployment auf dem DA-Server
+
+Die Kursanleitung beschreibt Nginx und Gunicorn. Videoflix benötigt zusätzlich PostgreSQL, Redis und einen dauerhaft laufenden RQ-Worker. Gunicorn allein versendet keine Registrierungs- oder Passwort-Reset-Mails. Webprozess und Worker müssen dieselbe `.env`, Datenbank und Redis-Queue verwenden.
+
+### Abhängigkeiten und Einrichtung
+
+Auf Debian/Ubuntu als Administrator (Paketnamen können je nach Distribution abweichen):
+
+```bash
+apt-get update
+apt-get install -y git python3-venv python3-dev build-essential libpq-dev postgresql redis-server supervisor ffmpeg
+```
+
+PostgreSQL und Redis müssen laufen und beim Systemstart aktiviert sein. Datenbank und Benutzer `videoflix` gemäß Servervorgaben erstellen und nur lokale Verbindungen zulassen. Projekt als eigener Benutzer (hier `django`) klonen und eine `.venv` im Projektverzeichnis anlegen:
+
+```bash
+cd /home/django/projects/videoflix
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt gunicorn
+```
+
+`requirements.txt` enthält bereits Django, PostgreSQL-Treiber, `django-rq` und Redis-Client. `gunicorn` wird separat installiert. `.env` im Projekt-Root mit restriktiven Rechten (`chmod 600 .env`, Eigentümer `django`) anlegen. Mindestens setzen:
+
+```dotenv
+DEBUG=0
+SECRET_KEY=<langes-zufaelliges-geheimnis>
+ALLOWED_HOSTS=<deine-domain>
+POSTGRES_DB=videoflix
+POSTGRES_USER=videoflix
+POSTGRES_PASSWORD=<datenbank-passwort>
+POSTGRES_HOST=127.0.0.1
+POSTGRES_PORT=5432
+REDIS_URL=redis://127.0.0.1:6379/0
+FRONTEND_URL=https://<deine-frontend-domain>
+COOKIE_SECURE=1
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=<smtp-host>
+EMAIL_PORT=587
+EMAIL_HOST_USER=<smtp-benutzer>
+EMAIL_HOST_PASSWORD=<smtp-passwort>
+EMAIL_USE_TLS=1
+EMAIL_USE_SSL=0
+DEFAULT_FROM_EMAIL=<verifizierte-absenderadresse>
+```
+
+Für SMTP-SSL üblicherweise Port 465, `EMAIL_USE_SSL=1` und `EMAIL_USE_TLS=0` verwenden. TLS und SSL nicht gleichzeitig aktivieren. Der SMTP-Anbieter muss Absenderadresse bzw. -domain zulassen.
+
+Prüfungen und statische Dateien:
+
+```bash
+cd /home/django/projects/videoflix
+.venv/bin/python manage.py check --deploy
+.venv/bin/python manage.py migrate --noinput
+.venv/bin/python manage.py collectstatic --noinput
+```
+
+### Supervisor für Gunicorn und RQ
+
+Supervisor braucht die Variablen aus `.env`. Eine einfache Lösung ist ein geschütztes Environment-Skript, das `.env` lädt. Datei `/home/django/projects/videoflix/load-env.sh` als Eigentümer `django`, Modus `700`. Die `.env` muss Shell-kompatible `KEY=value`-Zeilen enthalten (keine Leerzeichen um `=`):
+
+```bash
+#!/bin/sh
+set -a
+. /home/django/projects/videoflix/.env
+set +a
+exec "$@"
+```
+
+Supervisor-Konfiguration `/etc/supervisor/conf.d/videoflix.conf` (Pfade gegebenenfalls anpassen):
+
+```ini
+[program:videoflix_gunicorn]
+user=django
+directory=/home/django/projects/videoflix
+command=/home/django/projects/videoflix/load-env.sh /home/django/projects/videoflix/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 3
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+stdout_logfile=/var/log/videoflix/gunicorn.log
+stderr_logfile=/var/log/videoflix/gunicorn.err.log
+
+[program:videoflix_rqworker]
+user=django
+directory=/home/django/projects/videoflix
+command=/home/django/projects/videoflix/load-env.sh /home/django/projects/videoflix/.venv/bin/python manage.py rqworker default
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+stdout_logfile=/var/log/videoflix/rqworker.log
+stderr_logfile=/var/log/videoflix/rqworker.err.log
+```
+
+Logverzeichnis erstellen und Supervisor neu laden:
+
+```bash
+mkdir -p /var/log/videoflix
+chown django:django /var/log/videoflix
+touch /var/log/videoflix/gunicorn.log /var/log/videoflix/gunicorn.err.log
+touch /var/log/videoflix/rqworker.log /var/log/videoflix/rqworker.err.log
+chown django:django /var/log/videoflix/*.log
+supervisorctl reread
+supervisorctl update
+supervisorctl status
+```
+
+Beide Programme müssen `RUNNING` anzeigen. Nginx muss `/api/` und die übrigen Django-Routen an `http://127.0.0.1:8000` weiterleiten. `FRONTEND_URL` muss exakt dem Browser-Origin entsprechen; bei einer anderen Frontend-Domain gegebenenfalls zusätzlich `CSRF_TRUSTED_ORIGINS` konfigurieren, falls browserseitige CSRF-Prüfungen das erfordern.
+
+### Mailversand prüfen
+
+Nach einer Testregistrierung Worker-Log prüfen:
+
+```bash
+supervisorctl status videoflix_rqworker
+tail -n 100 /var/log/videoflix/rqworker.log
+tail -n 100 /var/log/videoflix/rqworker.err.log
+```
+
+`Successfully completed accounts.utils.send_account_mail` bedeutet, dass der SMTP-Server die Nachricht angenommen hat. Es garantiert nicht, dass der Empfänger sie im Posteingang sieht; dafür zusätzlich Spam, Bounces und das Versandprotokoll des SMTP-Anbieters prüfen. `.env` oder Passwörter niemals in Logs oder Chats teilen.
+
 ## E-Mail
 
 Standardmäßig schreibt der Worker E-Mails in sein Log:
